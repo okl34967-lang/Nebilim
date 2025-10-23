@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Saat Sayaçı</title>
+<style>
+html,body{height:100%;margin:0;font-family:Arial, sans-serif;background:#000}
+body{display:flex;align-items:center;justify-content:center;color:#fff;background-size:cover;background-position:center}
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,0.45);}
+.container{position:relative;z-index:2;text-align:center;padding:20px;border-radius:8px}
+.time{font-size:56px;letter-spacing:6px;font-weight:700}
+.controls{margin-top:18px}
+input[type=datetime-local],input[type=text]{padding:8px;border-radius:6px;border:1px solid #666;background:transparent;color:#fff;width:100%}
+button{margin-top:8px;padding:8px 12px;border-radius:6px;background:#333;color:#fff;border:1px solid #555}
+.small{font-size:12px;opacity:0.85;margin-top:6px}
+</style>
+</head>
+<body>
+
+<div class="overlay" aria-hidden="true"></div>
+
+<div class="container">
+  <div class="time" id="clock">00:00:00</div>
+
+  <div class="controls">
+    <label>Ayrılış tarihi ve saati:</label><br>
+    <input id="dt" type="datetime-local"><br>
+    <div class="small">(yerel saatinle seç)</div>
+    <div style="height:8px"></div>
+    <label>Arka plan resmi URL'si (örnek: https://i.imgur.com/abc.jpg):</label><br>
+    <input id="bg" type="text" placeholder="https://..."><br>
+    <button id="save">Ayarları Kaydet</button>
+    <button id="makeLink">Link Oluştur (kopyala)</button>
+  </div>
+  <div class="small" id="note"></div>
+</div>
+
+<script>
+const clock = document.getElementById('clock');
+const dt = document.getElementById('dt');
+const bg = document.getElementById('bg');
+const save = document.getElementById('save');
+const makeLink = document.getElementById('makeLink');
+const note = document.getElementById('note');
+
+let startTs = null;
+
+// yükle varsa
+if(localStorage.getItem('my_start_ts')) {
+  startTs = Number(localStorage.getItem('my_start_ts'));
+  dt.value = new Date(startTs).toISOString().slice(0,16);
+}
+if(localStorage.getItem('my_bg')) {
+  document.body.style.backgroundImage = `url('${localStorage.getItem('my_bg')}')`;
+  bg.value = localStorage.getItem('my_bg');
+}
+
+function pad(n){ return String(n).padStart(2,'0'); }
+
+function tick(){
+  if(!startTs) return;
+  const s = Math.max(0, Math.floor((Date.now() - startTs)/1000));
+  const hh = Math.floor(s/3600);
+  const mm = Math.floor((s%3600)/60);
+  const ss = s%60;
+  clock.textContent = pad(hh)+':'+pad(mm)+':'+pad(ss);
+}
+setInterval(tick, 1000);
+tick();
+
+save.addEventListener('click', ()=>{
+  if(!dt.value){ alert('Tarih seç.'); return; }
+  startTs = new Date(dt.value).getTime();
+  localStorage.setItem('my_start_ts', String(startTs));
+  if(bg.value){ localStorage.setItem('my_bg', bg.value); document.body.style.backgroundImage = `url('${bg.value}')`; }
+  note.textContent = 'Kaydedildi. Şimdi link oluşturup atabilirsin.';
+  tick();
+});
+
+// Link oluşturan buton (bunu çalıştırmak için sayfan internetten erişilebilir olmalı)
+makeLink.addEventListener('click', ()=>{
+  if(!startTs){ alert('Önce ayarları kaydet.'); return; }
+  const b = encodeURIComponent(localStorage.getItem('my_bg') || '');
+  const url = location.origin + location.pathname + `?t=${startTs}&bg=${b}`;
+  navigator.clipboard?.writeText(url).then(()=>{ alert('Link kopyalandı. Sohete yapıştır.'); }, ()=>{ prompt('Linki kopyala:', url); });
+});
+
+// Sayfa URL'sinde t ve bg varsa uygula (linki açanlarda çalışır)
+(function applyFromURL(){
+  const p = new URLSearchParams(location.search);
+  if(p.get('t')) {
+    const t = Number(p.get('t'));
+    if(!isNaN(t)){ startTs = t; localStorage.setItem('my_start_ts', String(t)); dt.value = new Date(t).toISOString().slice(0,16); }
+  }
+  if(p.get('bg')) {
+    const b = decodeURIComponent(p.get('bg'));
+    if(b){ document.body.style.backgroundImage = `url('${b}')`; localStorage.setItem('my_bg', b); bg.value = b; }
+  }
+  tick();
+})();
+</script>
+
+</body>
+</html>
